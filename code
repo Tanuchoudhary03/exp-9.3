@@ -1,0 +1,89 @@
+// server.js
+// Single-file fullstack app: React frontend (served as static HTML) + Node.js/Express backend API.
+// Run with: 1) npm init -y  2) npm install express  3) node server.js
+// Then open http://localhost:4000
+
+const express = require('express');
+const os = require('os');
+const path = require('path');
+
+const app = express();
+const PORT = process.env.PORT || 4000;
+
+// --- API endpoint (backend) ---
+app.get('/api/hello', (req, res) => {
+  res.json({ message: 'Hello from backend!', instance: os.hostname() });
+});
+
+// --- Serve single-page React app (frontend) ---
+const indexHtml = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Single-file Fullstack App</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+      body{font-family:Arial,Helvetica,sans-serif;padding:24px}
+      .card{padding:16px;border:1px solid #eee;border-radius:8px;max-width:600px}
+      .muted{color:#666}
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <!-- React (UMD) from CDN -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+    <script>
+      const e = React.createElement;
+      const { useState, useEffect } = React;
+
+      function App(){
+        const [msg, setMsg] = useState('Loading...');
+        const [instance, setInstance] = useState('');
+        const [error, setError] = useState(null);
+
+        useEffect(() => {
+          fetch('/api/hello')
+            .then(r => {
+              if(!r.ok) throw new Error('Network error');
+              return r.json()
+            })
+            .then(d => { setMsg(d.message); setInstance(d.instance); })
+            .catch(err => { setError(err.message); setMsg('Could not reach backend') });
+        }, []);
+
+        return e('div', {className:'card'},
+          e('h1', null, 'Fullstack App (single file)'),
+          e('p', null, 'This page is the React frontend; the API is served from the same Node/Express server.'),
+          e('hr'),
+          e('p', null, e('strong', null, 'Backend message: '), e('span', null, msg)),
+          e('p', null, e('strong', null, 'Backend instance: '), e('span', null, instance || '—')),
+          error ? e('p', {className:'muted'}, 'Error: ' + error) : null,
+          e('hr'),
+          e('p', {className:'muted'}, 'Deploy multiple copies of this server (on EC2) behind an AWS ALB to observe load-balancing by instance hostname.')
+        )
+      }
+
+      const rootEl = document.getElementById('root');
+      const root = ReactDOM.createRoot(rootEl);
+      root.render(e(App));
+    </script>
+  </body>
+</html>`;
+
+// Serve index.html at root and any unknown path (SPA)
+app.get(['/', '/index.html', '/app', '/app/*'], (req, res) => {
+  res.type('html').send(indexHtml);
+});
+
+// optional healthcheck used by ALB
+app.get('/health', (req, res) => res.send('OK'));
+
+// Start server
+app.listen(PORT, () => {
+  console.log(`✅ App running at http://localhost:${PORT}`);
+  console.log(`✅ API   GET http://localhost:${PORT}/api/hello`);
+  console.log(`✅ Health GET http://localhost:${PORT}/health`);
+});
